@@ -2,6 +2,7 @@ import { GUI } from 'lil-gui'
 import Stats from 'stats.js'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { ParticleEngine } from './particleEngine'
 
 /**
  * GUI
@@ -60,6 +61,8 @@ scene.add(camera)
 /**
  * Objects
  */
+const particleEngine = new ParticleEngine(scene, 500, 100, 100, 100)
+console.log(particleEngine)
 
 /**
  * Lights
@@ -108,6 +111,8 @@ const clock = new THREE.Clock()
 
 const tick = () => {
     const delta = clock.getDelta()
+
+    particleEngine.update(delta, 20)
 
     stats.update()
     controls.update()
