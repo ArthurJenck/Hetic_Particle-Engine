@@ -64,21 +64,39 @@ export class ParticleEngine {
         this.#material = new PointsMaterial({ color: 0xff0000 })
     }
 
+    #createParticle(i, positionsArray) {
+        const i3 = i * 3
+
+        positionsArray[i3] =
+            this.#basePosition.x +
+            (this.#randomsArray[i3] - 0.5) * this.#positionDelta.x
+        positionsArray[i3 + 1] =
+            this.#basePosition.y +
+            (this.#randomsArray[i3 + 1] - 0.5) * this.#positionDelta.y
+        positionsArray[i3 + 2] =
+            this.#basePosition.z +
+            (this.#randomsArray[i3 + 2] - 0.5) * this.#positionDelta.z
+    }
+
+    #updateParticle(i, positionsArray, delta) {
+        const i3 = i * 3
+
+        positionsArray[i3] +=
+            delta *
+            (this.#randomsArray[i3] * this.#speedDelta.x + this.#baseSpeed.x)
+        positionsArray[i3 + 1] +=
+            delta *
+            (this.#randomsArray[i3] * this.#speedDelta.y + this.#baseSpeed.y)
+        positionsArray[i3 + 2] +=
+            delta *
+            (this.#randomsArray[i3] * this.#speedDelta.z + this.#baseSpeed.z)
+    }
+
     positionParticles() {
         const positionsArray = this.#geometry.attributes.position.array
 
         for (let i = 0; i < this.#maxCount; i++) {
-            const i3 = i * 3
-
-            positionsArray[i3] =
-                this.#basePosition.x +
-                (this.#randomsArray[i3] - 0.5) * this.#positionDelta.x
-            positionsArray[i3 + 1] =
-                this.#basePosition.y +
-                (this.#randomsArray[i3 + 1] - 0.5) * this.#positionDelta.y
-            positionsArray[i3 + 2] =
-                this.#basePosition.z +
-                (this.#randomsArray[i3 + 2] - 0.5) * this.#positionDelta.z
+            this.#createParticle(i, positionsArray)
         }
 
         this.#geometry.attributes.position.needsUpdate = true
@@ -107,24 +125,11 @@ export class ParticleEngine {
         this.#geometry.setDrawRange(0, newCount)
     }
 
-    update(clockDelta) {
+    update(delta) {
         const positionsArray = this.#geometry.attributes.position.array
 
         for (let i = 0; i < this.#count; i++) {
-            const i3 = i * 3
-
-            positionsArray[i3] +=
-                clockDelta *
-                (this.#randomsArray[i3] * this.#speedDelta.x +
-                    this.#baseSpeed.x)
-            positionsArray[i3 + 1] +=
-                clockDelta *
-                (this.#randomsArray[i3] * this.#speedDelta.y +
-                    this.#baseSpeed.y)
-            positionsArray[i3 + 2] +=
-                clockDelta *
-                (this.#randomsArray[i3] * this.#speedDelta.z +
-                    this.#baseSpeed.z)
+            this.#updateParticle(i, positionsArray, delta)
         }
 
         this.#geometry.attributes.position.needsUpdate = true
