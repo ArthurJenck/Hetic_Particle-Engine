@@ -62,12 +62,11 @@ scene.add(camera)
  * Objects
  */
 const params = {
-    count: 500,
-    speed: 5,
-    basePosition: new THREE.Vector3(0, 10, 20),
-    limitX: 200,
-    limitY: 100,
-    limitZ: 200,
+    count: 100,
+    baseSpeed: new THREE.Vector3(5, 0, 0),
+    speedDelta: new THREE.Vector3(2, 0, 0),
+    basePosition: new THREE.Vector3(0, 0, 0),
+    positionDelta: new THREE.Vector3(10, 10, 10),
 }
 
 const particleEngine = new ParticleEngine(scene, params)
@@ -121,7 +120,7 @@ const clock = new THREE.Clock()
 const tick = () => {
     const delta = clock.getDelta()
 
-    particleEngine.update(delta, 20)
+    particleEngine.update(delta)
 
     stats.update()
     controls.update()
