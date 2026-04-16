@@ -65,6 +65,8 @@ scene.add(camera)
 const params = {
     maxCount: 10000,
     count: 100,
+    particleAge: 10,
+    ageDelta: 5,
     basePosition: new THREE.Vector3(0, 0, 0),
     positionDelta: new THREE.Vector3(10, 10, 10),
     baseSpeed: new THREE.Vector3(0, 0, 0),
@@ -76,6 +78,20 @@ gui.add(params, 'count')
     .max(params.maxCount)
     .onChange((newCount) => particleEngine.updateCount(newCount))
     .name('Count')
+
+gui.add(params, 'particleAge')
+    .min(1)
+    .max(3600)
+    .step(0.001)
+    .name('Life duration')
+    .onChange((newDuration) => particleEngine.updateMaxAge(newDuration))
+
+gui.add(params, 'ageDelta')
+    .min(0)
+    .max(1000)
+    .step(0.001)
+    .name('Age delta')
+    .onChange((newDelta) => particleEngine.updateAgeDelta(newDelta))
 
 const positionFolder = gui.addFolder('Position')
 const basePositionFolder = positionFolder.addFolder('Base position')
@@ -179,7 +195,6 @@ const clock = new THREE.Clock()
 
 const tick = () => {
     const delta = clock.getDelta()
-
     particleEngine.update(delta)
 
     stats.update()

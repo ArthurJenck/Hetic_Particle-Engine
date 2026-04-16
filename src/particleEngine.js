@@ -9,6 +9,11 @@ import {
 export class ParticleEngine {
     #count
     #maxCount
+    #elapsed = 0
+    #baseAge
+    #ageDelta
+    #particlesAge
+    #aliveParticles
     #baseSpeed
     #basePosition
     #positionDelta
@@ -23,6 +28,8 @@ export class ParticleEngine {
         {
             maxCount = 0,
             count = 0,
+            particleAge = Infinity,
+            ageDelta = 0,
             basePosition = new Vector3(0, 0, 0),
             positionDelta = new Vector3(0, 0, 0),
             baseSpeed = new Vector3(0, 0, 0),
@@ -33,6 +40,10 @@ export class ParticleEngine {
 
         this.#maxCount = maxCount
         this.#count = count
+        this.#baseAge = particleAge
+        this.#ageDelta = ageDelta
+        this.#particlesAge = new Float32Array(maxCount)
+        this.#aliveParticles = new Float32Array(maxCount)
         this.#basePosition = basePosition
         this.#positionDelta = positionDelta
         this.#baseSpeed = baseSpeed
@@ -65,6 +76,11 @@ export class ParticleEngine {
     }
 
     #createParticle(i, positionsArray) {
+        this.#particlesAge[i] =
+            this.#baseAge + (Math.random() - 0.5) * 2 * this.#ageDelta
+
+        this.#aliveParticles[i] = true
+
         const i3 = i * 3
 
         positionsArray[i3] =
@@ -79,6 +95,12 @@ export class ParticleEngine {
     }
 
     #updateParticle(i, positionsArray, delta) {
+        if (!this.#aliveParticles[i]) return
+        if (this.#elapsed >= this.#particlesAge[i]) {
+            this.#killParticle(i)
+            return
+        }
+
         const i3 = i * 3
 
         positionsArray[i3] +=
@@ -95,7 +117,7 @@ export class ParticleEngine {
     positionParticles() {
         const positionsArray = this.#geometry.attributes.position.array
 
-        for (let i = 0; i < this.#maxCount; i++) {
+        for (let i = 0; i < this.#count; i++) {
             this.#createParticle(i, positionsArray)
         }
 
@@ -123,9 +145,41 @@ export class ParticleEngine {
     updateCount(newCount) {
         this.#count = newCount
         this.#geometry.setDrawRange(0, newCount)
+
+        this.reset()
+    }
+
+    updateMaxAge(newDuration) {
+        this.#baseAge = newDuration
+
+        this.reset()
+    }
+
+    updateAgeDelta(newDelta) {
+        this.#ageDelta = newDelta
+
+        this.reset()
+    }
+
+    #killParticle(i) {
+        this.#aliveParticles[i] = false
+
+        const i3 = i * 3
+        const positionsArray = this.#geometry.attributes.position.array
+
+        positionsArray[i3] = Infinity
+        positionsArray[i3 + 1] = Infinity
+        positionsArray[i3 + 2] = Infinity
+    }
+
+    reset() {
+        this.#elapsed = 0
+        this.#mesh.visible = true
+        this.positionParticles()
     }
 
     update(delta) {
+        this.#elapsed += delta
         const positionsArray = this.#geometry.attributes.position.array
 
         for (let i = 0; i < this.#count; i++) {
