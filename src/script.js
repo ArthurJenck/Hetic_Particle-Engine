@@ -9,6 +9,7 @@ import { ParticleEngine } from './particleEngine'
  */
 const gui = new GUI({
     // closeFolders: true,
+    title: 'Configuration',
 })
 
 /**
@@ -62,12 +63,71 @@ scene.add(camera)
  * Objects
  */
 const params = {
+    maxCount: 10000,
     count: 100,
-    baseSpeed: new THREE.Vector3(5, 0, 0),
-    speedDelta: new THREE.Vector3(2, 0, 0),
     basePosition: new THREE.Vector3(0, 0, 0),
     positionDelta: new THREE.Vector3(10, 10, 10),
+    baseSpeed: new THREE.Vector3(0, 0, 0),
+    speedDelta: new THREE.Vector3(0, 0, 0),
 }
+
+gui.add(params, 'count')
+    .min(0)
+    .max(params.maxCount)
+    .onChange((newCount) => particleEngine.updateCount(newCount))
+    .name('Count')
+
+const positionFolder = gui.addFolder('Position')
+const basePositionFolder = positionFolder.addFolder('Base position')
+basePositionFolder
+    .add(params.basePosition, 'x')
+    .min(-50)
+    .max(50)
+    .step(0.001)
+    .onChange(() => particleEngine.positionParticles())
+basePositionFolder
+    .add(params.basePosition, 'y')
+    .min(-50)
+    .max(50)
+    .step(0.001)
+    .onChange(() => particleEngine.positionParticles())
+basePositionFolder
+    .add(params.basePosition, 'z')
+    .min(-50)
+    .max(50)
+    .step(0.001)
+    .onChange(() => particleEngine.positionParticles())
+
+const positionDeltaFolder = positionFolder.addFolder('Position delta')
+positionDeltaFolder
+    .add(params.positionDelta, 'x')
+    .min(0)
+    .max(50)
+    .step(0.001)
+    .onChange(() => particleEngine.positionParticles())
+positionDeltaFolder
+    .add(params.positionDelta, 'y')
+    .min(0)
+    .max(50)
+    .step(0.001)
+    .onChange(() => particleEngine.positionParticles())
+positionDeltaFolder
+    .add(params.positionDelta, 'z')
+    .min(0)
+    .max(50)
+    .step(0.001)
+    .onChange(() => particleEngine.positionParticles())
+
+const speedFolder = gui.addFolder('Speed')
+const baseSpeedFolder = speedFolder.addFolder('Base speed')
+baseSpeedFolder.add(params.baseSpeed, 'x').min(-10).max(10).step(0.001)
+baseSpeedFolder.add(params.baseSpeed, 'y').min(-10).max(10).step(0.001)
+baseSpeedFolder.add(params.baseSpeed, 'z').min(-10).max(10).step(0.001)
+
+const speedDelta = speedFolder.addFolder('Speed delta')
+speedDelta.add(params.speedDelta, 'x').min(0).max(10).step(0.001)
+speedDelta.add(params.speedDelta, 'y').min(0).max(10).step(0.001)
+speedDelta.add(params.speedDelta, 'z').min(0).max(10).step(0.001)
 
 const particleEngine = new ParticleEngine(scene, params)
 console.log(particleEngine)
