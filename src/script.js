@@ -61,7 +61,16 @@ scene.add(camera)
 /**
  * Objects
  */
-const particleEngine = new ParticleEngine(scene, 500, 100, 100, 100)
+const params = {
+    count: 500,
+    speed: 5,
+    basePosition: new THREE.Vector3(0, 10, 20),
+    limitX: 200,
+    limitY: 100,
+    limitZ: 200,
+}
+
+const particleEngine = new ParticleEngine(scene, params)
 console.log(particleEngine)
 
 /**
