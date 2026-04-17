@@ -6,14 +6,20 @@ import {
     Vector3,
 } from 'three'
 
+const DEAD_POSITION = -1e9
+
 export class ParticleEngine {
     #count
     #maxCount
     #elapsed = 0
     #baseAge
     #ageDelta
-    #particlesAge
+    #particlesDeathTime
     #aliveParticles
+    #emitterAge
+    #particlesPerSecond
+    #emittedCount = 0
+    #lastEmittedIndex = -1
     #baseSpeed
     #basePosition
     #positionDelta
@@ -33,6 +39,8 @@ export class ParticleEngine {
             count = 0,
             particleAge = Infinity,
             ageDelta = 0,
+            emitterAge = Infinity,
+            particlesPerSecond = 0,
             basePosition = new Vector3(0, 0, 0),
             endPosition = new Vector3(0, 0, 0),
             positionDelta = new Vector3(0, 0, 0),
@@ -47,7 +55,9 @@ export class ParticleEngine {
         this.#count = count
         this.#baseAge = particleAge
         this.#ageDelta = ageDelta
-        this.#particlesAge = new Float32Array(maxCount)
+        this.#emitterAge = emitterAge
+        this.#particlesPerSecond = particlesPerSecond
+        this.#particlesDeathTime = new Float32Array(maxCount)
         this.#aliveParticles = new Float32Array(maxCount)
         this.#basePosition = basePosition
         this.#endPosition = endPosition
@@ -59,11 +69,12 @@ export class ParticleEngine {
 
         this.#generateRandoms()
         this.createGeometry()
-        this.positionParticles()
+        this.#resetPool()
         this.#geometry.setDrawRange(0, count)
         this.createMaterial()
 
         this.#mesh = new Points(this.#geometry, this.#material)
+        this.#mesh.frustumCulled = false
 
         scene.add(this.#mesh)
     }
@@ -84,8 +95,9 @@ export class ParticleEngine {
     }
 
     #createParticle(i, positionsArray) {
-        this.#particlesAge[i] =
+        const lifespan =
             this.#baseAge + (Math.random() - 0.5) * 2 * this.#ageDelta
+        this.#particlesDeathTime[i] = this.#elapsed + lifespan
 
         this.#aliveParticles[i] = true
 
@@ -108,7 +120,7 @@ export class ParticleEngine {
 
     #updateParticle(i, positionsArray, delta) {
         if (!this.#aliveParticles[i]) return
-        if (this.#elapsed >= this.#particlesAge[i]) {
+        if (this.#elapsed >= this.#particlesDeathTime[i]) {
             this.#killParticle(i)
             return
         }
@@ -139,14 +151,51 @@ export class ParticleEngine {
             start + (end - start) * this.#easingFunction(progress)
     }
 
-    positionParticles() {
+    #resetPool() {
         const positionsArray = this.#geometry.attributes.position.array
 
         for (let i = 0; i < this.#count; i++) {
-            this.#createParticle(i, positionsArray)
+            this.#aliveParticles[i] = false
+
+            const i3 = i * 3
+            positionsArray[i3] = DEAD_POSITION
+            positionsArray[i3 + 1] = DEAD_POSITION
+            positionsArray[i3 + 2] = DEAD_POSITION
         }
 
         this.#geometry.attributes.position.needsUpdate = true
+    }
+
+    #emit(positionsArray) {
+        if (this.#particlesPerSecond <= 0) return
+
+        const emissionTime = Math.min(this.#elapsed, this.#emitterAge)
+        const targetEmissions = Math.floor(
+            emissionTime * this.#particlesPerSecond,
+        )
+
+        while (this.#emittedCount < targetEmissions) {
+            const slot = this.#findDeadSlot()
+            if (slot === -1) break
+
+            this.#createParticle(slot, positionsArray)
+            this.#emittedCount++
+        }
+    }
+
+    #findDeadSlot() {
+        if (this.#count === 0) return -1
+
+        const start = (this.#lastEmittedIndex + 1) % this.#count
+        for (let offset = 0; offset < this.#count; offset++) {
+            const i = (start + offset) % this.#count
+            if (!this.#aliveParticles[i]) {
+                this.#lastEmittedIndex = i
+                return i
+            }
+        }
+
+        return -1
     }
 
     #generateRandoms() {
@@ -186,26 +235,42 @@ export class ParticleEngine {
         this.reset()
     }
 
+    updateEmitterAge(newEmitterAge) {
+        this.#emitterAge = newEmitterAge
+
+        this.reset()
+    }
+
+    updateParticlesPerSecond(newRate) {
+        this.#particlesPerSecond = newRate
+
+        this.reset()
+    }
+
     #killParticle(i) {
         this.#aliveParticles[i] = false
 
         const i3 = i * 3
         const positionsArray = this.#geometry.attributes.position.array
 
-        positionsArray[i3] = Infinity
-        positionsArray[i3 + 1] = Infinity
-        positionsArray[i3 + 2] = Infinity
+        positionsArray[i3] = DEAD_POSITION
+        positionsArray[i3 + 1] = DEAD_POSITION
+        positionsArray[i3 + 2] = DEAD_POSITION
     }
 
     reset() {
         this.#elapsed = 0
+        this.#emittedCount = 0
+        this.#lastEmittedIndex = -1
         this.#mesh.visible = true
-        this.positionParticles()
+        this.#resetPool()
     }
 
     update(delta) {
         this.#elapsed += delta
         const positionsArray = this.#geometry.attributes.position.array
+
+        this.#emit(positionsArray)
 
         for (let i = 0; i < this.#count; i++) {
             this.#updateParticle(i, positionsArray, delta)

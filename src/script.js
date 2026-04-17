@@ -88,6 +88,8 @@ const params = {
     count: 100,
     particleAge: 60,
     ageDelta: 5,
+    emitterAge: Infinity,
+    particlesPerSecond: 50,
     basePosition: new THREE.Vector3(0, 0, 0),
     endPosition: new THREE.Vector3(0, 0, 0),
     positionDelta: new THREE.Vector3(10, 10, 10),
@@ -116,46 +118,32 @@ gui.add(params, 'ageDelta')
     .name('Age delta')
     .onChange((newDelta) => particleEngine.updateAgeDelta(newDelta))
 
+const emitterFolder = gui.addFolder('Emitter')
+emitterFolder
+    .add(params, 'emitterAge')
+    .min(0)
+    .max(3600)
+    .step(0.001)
+    .name('Emitter age')
+    .onChange((newAge) => particleEngine.updateEmitterAge(newAge))
+emitterFolder
+    .add(params, 'particlesPerSecond')
+    .min(0)
+    .max(1000)
+    .step(1)
+    .name('Particles / sec')
+    .onChange((newRate) => particleEngine.updateParticlesPerSecond(newRate))
+
 const positionFolder = gui.addFolder('Position')
 const basePositionFolder = positionFolder.addFolder('Base position')
-basePositionFolder
-    .add(params.basePosition, 'x')
-    .min(-50)
-    .max(50)
-    .step(0.001)
-    .onChange(() => particleEngine.positionParticles())
-basePositionFolder
-    .add(params.basePosition, 'y')
-    .min(-50)
-    .max(50)
-    .step(0.001)
-    .onChange(() => particleEngine.positionParticles())
-basePositionFolder
-    .add(params.basePosition, 'z')
-    .min(-50)
-    .max(50)
-    .step(0.001)
-    .onChange(() => particleEngine.positionParticles())
+basePositionFolder.add(params.basePosition, 'x').min(-50).max(50).step(0.001)
+basePositionFolder.add(params.basePosition, 'y').min(-50).max(50).step(0.001)
+basePositionFolder.add(params.basePosition, 'z').min(-50).max(50).step(0.001)
 
 const positionDeltaFolder = positionFolder.addFolder('Position delta')
-positionDeltaFolder
-    .add(params.positionDelta, 'x')
-    .min(0)
-    .max(50)
-    .step(0.001)
-    .onChange(() => particleEngine.positionParticles())
-positionDeltaFolder
-    .add(params.positionDelta, 'y')
-    .min(0)
-    .max(50)
-    .step(0.001)
-    .onChange(() => particleEngine.positionParticles())
-positionDeltaFolder
-    .add(params.positionDelta, 'z')
-    .min(0)
-    .max(50)
-    .step(0.001)
-    .onChange(() => particleEngine.positionParticles())
+positionDeltaFolder.add(params.positionDelta, 'x').min(0).max(50).step(0.001)
+positionDeltaFolder.add(params.positionDelta, 'y').min(0).max(50).step(0.001)
+positionDeltaFolder.add(params.positionDelta, 'z').min(0).max(50).step(0.001)
 
 const endPositionFolder = positionFolder.addFolder('End position')
 endPositionFolder.add(params.endPosition, 'x').min(-50).max(50).step(0.001)
