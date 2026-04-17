@@ -19,9 +19,12 @@ export class ParticleEngine {
     #positionDelta
     #speedDelta
     #randomsArray
+    #progressArray
+    #endPosition
     #geometry
     #material
     #mesh
+    #easingFunction
 
     constructor(
         scene,
@@ -31,9 +34,11 @@ export class ParticleEngine {
             particleAge = Infinity,
             ageDelta = 0,
             basePosition = new Vector3(0, 0, 0),
+            endPosition = new Vector3(0, 0, 0),
             positionDelta = new Vector3(0, 0, 0),
             baseSpeed = new Vector3(0, 0, 0),
             speedDelta = new Vector3(0, 0, 0),
+            easingFunction = (x) => x,
         } = {},
     ) {
         if (!scene) throw new Error('Missing scene parameter')
@@ -45,9 +50,12 @@ export class ParticleEngine {
         this.#particlesAge = new Float32Array(maxCount)
         this.#aliveParticles = new Float32Array(maxCount)
         this.#basePosition = basePosition
+        this.#endPosition = endPosition
         this.#positionDelta = positionDelta
         this.#baseSpeed = baseSpeed
         this.#speedDelta = speedDelta
+        this.#progressArray = new Float32Array(maxCount * 3)
+        this.#easingFunction = easingFunction
 
         this.#generateRandoms()
         this.createGeometry()
@@ -83,6 +91,10 @@ export class ParticleEngine {
 
         const i3 = i * 3
 
+        this.#progressArray[i3] = 0
+        this.#progressArray[i3 + 1] = 0
+        this.#progressArray[i3 + 2] = 0
+
         positionsArray[i3] =
             this.#basePosition.x +
             (this.#randomsArray[i3] - 0.5) * this.#positionDelta.x
@@ -103,15 +115,28 @@ export class ParticleEngine {
 
         const i3 = i * 3
 
-        positionsArray[i3] +=
-            delta *
-            (this.#randomsArray[i3] * this.#speedDelta.x + this.#baseSpeed.x)
-        positionsArray[i3 + 1] +=
-            delta *
-            (this.#randomsArray[i3] * this.#speedDelta.y + this.#baseSpeed.y)
-        positionsArray[i3 + 2] +=
-            delta *
-            (this.#randomsArray[i3] * this.#speedDelta.z + this.#baseSpeed.z)
+        this.#updateAxis(i3, positionsArray, delta, 'x', 0)
+        this.#updateAxis(i3, positionsArray, delta, 'y', 1)
+        this.#updateAxis(i3, positionsArray, delta, 'z', 2)
+    }
+
+    #updateAxis(i3, positionsArray, delta, axis, offset) {
+        const speed =
+            this.#baseSpeed[axis] +
+            this.#randomsArray[i3 + offset] * this.#speedDelta[axis]
+
+        let progress = this.#progressArray[i3 + offset] + speed * delta
+        if (progress < 0) progress = 0
+        else if (progress > 1) progress = 1
+        this.#progressArray[i3 + offset] = progress
+
+        const randomOffset =
+            (this.#randomsArray[i3 + offset] - 0.5) * this.#positionDelta[axis]
+        const start = this.#basePosition[axis] + randomOffset
+        const end = this.#endPosition[axis] + randomOffset
+
+        positionsArray[i3 + offset] =
+            start + (end - start) * this.#easingFunction(progress)
     }
 
     positionParticles() {

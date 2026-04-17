@@ -60,17 +60,40 @@ camera.lookAt(0, 0, 0)
 scene.add(camera)
 
 /**
+ * Easings
+ */
+const linearEasing = (x) => x
+
+const easeEasing = (x) => {
+    const n1 = 7.5625
+    const d1 = 2.75
+
+    if (x < 1 / d1) {
+        return n1 * x * x
+    } else if (x < 2 / d1) {
+        return n1 * (x -= 1.5 / d1) * x + 0.75
+    } else if (x < 2.5 / d1) {
+        return n1 * (x -= 2.25 / d1) * x + 0.9375
+    } else {
+        return n1 * (x -= 2.625 / d1) * x + 0.984375
+    }
+}
+
+/**
  * Objects
  */
+
 const params = {
     maxCount: 10000,
     count: 100,
-    particleAge: 10,
+    particleAge: 60,
     ageDelta: 5,
     basePosition: new THREE.Vector3(0, 0, 0),
+    endPosition: new THREE.Vector3(0, 0, 0),
     positionDelta: new THREE.Vector3(10, 10, 10),
     baseSpeed: new THREE.Vector3(0, 0, 0),
     speedDelta: new THREE.Vector3(0, 0, 0),
+    easingFunction: linearEasing,
 }
 
 gui.add(params, 'count')
@@ -134,11 +157,16 @@ positionDeltaFolder
     .step(0.001)
     .onChange(() => particleEngine.positionParticles())
 
+const endPositionFolder = positionFolder.addFolder('End position')
+endPositionFolder.add(params.endPosition, 'x').min(-50).max(50).step(0.001)
+endPositionFolder.add(params.endPosition, 'y').min(-50).max(50).step(0.001)
+endPositionFolder.add(params.endPosition, 'z').min(-50).max(50).step(0.001)
+
 const speedFolder = gui.addFolder('Speed')
 const baseSpeedFolder = speedFolder.addFolder('Base speed')
-baseSpeedFolder.add(params.baseSpeed, 'x').min(-10).max(10).step(0.001)
-baseSpeedFolder.add(params.baseSpeed, 'y').min(-10).max(10).step(0.001)
-baseSpeedFolder.add(params.baseSpeed, 'z').min(-10).max(10).step(0.001)
+baseSpeedFolder.add(params.baseSpeed, 'x').min(-5).max(5).step(0.1)
+baseSpeedFolder.add(params.baseSpeed, 'y').min(-5).max(5).step(0.1)
+baseSpeedFolder.add(params.baseSpeed, 'z').min(-5).max(5).step(0.1)
 
 const speedDelta = speedFolder.addFolder('Speed delta')
 speedDelta.add(params.speedDelta, 'x').min(0).max(10).step(0.001)
