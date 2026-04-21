@@ -8,7 +8,6 @@ import { ParticleEngine } from './particleEngine'
  * GUI
  */
 const gui = new GUI({
-    // closeFolders: true,
     title: 'Configuration',
 })
 
@@ -17,12 +16,6 @@ const gui = new GUI({
  */
 const stats = Stats()
 document.body.appendChild(stats.dom)
-
-/**
- * Textures
- */
-
-const textureLoader = new THREE.TextureLoader()
 
 /**
  * Canvas
@@ -60,109 +53,76 @@ camera.lookAt(0, 0, 0)
 scene.add(camera)
 
 /**
- * Easings
+ * Particles
  */
-const linearEasing = (x) => x
-
-const easeEasing = (x) => {
-    const n1 = 7.5625
-    const d1 = 2.75
-
-    if (x < 1 / d1) {
-        return n1 * x * x
-    } else if (x < 2 / d1) {
-        return n1 * (x -= 1.5 / d1) * x + 0.75
-    } else if (x < 2.5 / d1) {
-        return n1 * (x -= 2.25 / d1) * x + 0.9375
-    } else {
-        return n1 * (x -= 2.625 / d1) * x + 0.984375
-    }
-}
-
-/**
- * Objects
- */
-
 const params = {
-    maxCount: 10000,
-    count: 100,
-    particleAge: 60,
-    ageDelta: 5,
-    emitterAge: Infinity,
-    particlesPerSecond: 50,
+    count: 500,
+    duration: 3,
+    strength: 8,
+    gravity: 4,
+    size: 2,
+    color: '#ffffff',
+    animatedColor: true,
     basePosition: new THREE.Vector3(0, 0, 0),
-    endPosition: new THREE.Vector3(0, 0, 0),
-    positionDelta: new THREE.Vector3(10, 10, 10),
-    baseSpeed: new THREE.Vector3(0, 0, 0),
-    speedDelta: new THREE.Vector3(0, 0, 0),
-    easingFunction: linearEasing,
+    explode: () => particleEngine.explode(),
 }
-
-gui.add(params, 'count')
-    .min(0)
-    .max(params.maxCount)
-    .onChange((newCount) => particleEngine.updateCount(newCount))
-    .name('Count')
-
-gui.add(params, 'particleAge')
-    .min(1)
-    .max(3600)
-    .step(0.001)
-    .name('Life duration')
-    .onChange((newDuration) => particleEngine.updateMaxAge(newDuration))
-
-gui.add(params, 'ageDelta')
-    .min(0)
-    .max(1000)
-    .step(0.001)
-    .name('Age delta')
-    .onChange((newDelta) => particleEngine.updateAgeDelta(newDelta))
-
-const emitterFolder = gui.addFolder('Emitter')
-emitterFolder
-    .add(params, 'emitterAge')
-    .min(0)
-    .max(3600)
-    .step(0.001)
-    .name('Emitter age')
-    .onChange((newAge) => particleEngine.updateEmitterAge(newAge))
-emitterFolder
-    .add(params, 'particlesPerSecond')
-    .min(0)
-    .max(1000)
-    .step(1)
-    .name('Particles / sec')
-    .onChange((newRate) => particleEngine.updateParticlesPerSecond(newRate))
-
-const positionFolder = gui.addFolder('Position')
-const basePositionFolder = positionFolder.addFolder('Base position')
-basePositionFolder.add(params.basePosition, 'x').min(-50).max(50).step(0.001)
-basePositionFolder.add(params.basePosition, 'y').min(-50).max(50).step(0.001)
-basePositionFolder.add(params.basePosition, 'z').min(-50).max(50).step(0.001)
-
-const positionDeltaFolder = positionFolder.addFolder('Position delta')
-positionDeltaFolder.add(params.positionDelta, 'x').min(0).max(50).step(0.001)
-positionDeltaFolder.add(params.positionDelta, 'y').min(0).max(50).step(0.001)
-positionDeltaFolder.add(params.positionDelta, 'z').min(0).max(50).step(0.001)
-
-const endPositionFolder = positionFolder.addFolder('End position')
-endPositionFolder.add(params.endPosition, 'x').min(-50).max(50).step(0.001)
-endPositionFolder.add(params.endPosition, 'y').min(-50).max(50).step(0.001)
-endPositionFolder.add(params.endPosition, 'z').min(-50).max(50).step(0.001)
-
-const speedFolder = gui.addFolder('Speed')
-const baseSpeedFolder = speedFolder.addFolder('Base speed')
-baseSpeedFolder.add(params.baseSpeed, 'x').min(-5).max(5).step(0.1)
-baseSpeedFolder.add(params.baseSpeed, 'y').min(-5).max(5).step(0.1)
-baseSpeedFolder.add(params.baseSpeed, 'z').min(-5).max(5).step(0.1)
-
-const speedDelta = speedFolder.addFolder('Speed delta')
-speedDelta.add(params.speedDelta, 'x').min(0).max(10).step(0.001)
-speedDelta.add(params.speedDelta, 'y').min(0).max(10).step(0.001)
-speedDelta.add(params.speedDelta, 'z').min(0).max(10).step(0.001)
 
 const particleEngine = new ParticleEngine(scene, params)
-console.log(particleEngine)
+
+gui.add(params, 'explode').name('Explode')
+
+gui.add(params, 'count')
+    .min(1)
+    .max(5000)
+    .step(1)
+    .name('Count')
+    .onChange((v) => particleEngine.updateCount(v))
+
+gui.add(params, 'duration')
+    .min(0.5)
+    .max(10)
+    .step(0.1)
+    .name('Duration (s)')
+    .onChange((v) => particleEngine.updateDuration(v))
+
+gui.add(params, 'strength')
+    .min(0)
+    .max(30)
+    .step(0.1)
+    .name('Strength')
+    .onChange((v) => particleEngine.updateStrength(v))
+
+gui.add(params, 'gravity')
+    .min(-20)
+    .max(30)
+    .step(0.1)
+    .name('Gravity')
+    .onChange((v) => particleEngine.updateGravity(v))
+
+gui.add(params, 'size')
+    .min(0.1)
+    .max(10)
+    .step(0.1)
+    .name('Size')
+    .onChange((v) => particleEngine.updateSize(v))
+
+const animatedColorController = gui
+    .add(params, 'animatedColor')
+    .name('Animated color')
+    .onChange((v) => particleEngine.updateAnimatedColor(v))
+
+gui.addColor(params, 'color')
+    .name('Color')
+    .onChange((v) => {
+        particleEngine.updateColor(v)
+        params.animatedColor = false
+        animatedColorController.updateDisplay()
+    })
+
+const positionFolder = gui.addFolder('Origin position')
+positionFolder.add(params.basePosition, 'x').min(-20).max(20).step(0.1)
+positionFolder.add(params.basePosition, 'y').min(-20).max(20).step(0.1)
+positionFolder.add(params.basePosition, 'z').min(-20).max(20).step(0.1)
 
 /**
  * Lights

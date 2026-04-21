@@ -1,281 +1,298 @@
 import {
     BufferGeometry,
+    Color,
     Float32BufferAttribute,
+    NormalBlending,
     Points,
-    PointsMaterial,
+    ShaderMaterial,
+    TextureLoader,
     Vector3,
 } from 'three'
 
-const DEAD_POSITION = -1e9
+const DEFAULT_TEXTURE_URL = 'https://i.ibb.co/0ptvNh8Z/smoke.png'
+const POINT_MULTIPLIER = 500
 
 export class ParticleEngine {
     #count
-    #maxCount
-    #elapsed = 0
-    #baseAge
-    #ageDelta
-    #particlesDeathTime
-    #aliveParticles
-    #emitterAge
-    #particlesPerSecond
-    #emittedCount = 0
-    #lastEmittedIndex = -1
-    #baseSpeed
+    #duration
     #basePosition
-    #positionDelta
-    #speedDelta
-    #randomsArray
-    #progressArray
-    #endPosition
+    #strength
+    #gravity
+    #baseSize
+    #baseColor
+    #useAnimatedColor
     #geometry
     #material
     #mesh
-    #easingFunction
+    #velocities
+    #elapsed = 0
+    #isExploding = false
 
     constructor(
         scene,
         {
-            maxCount = 0,
-            count = 0,
-            particleAge = Infinity,
-            ageDelta = 0,
-            emitterAge = Infinity,
-            particlesPerSecond = 0,
+            count = 500,
+            duration = 3,
             basePosition = new Vector3(0, 0, 0),
-            endPosition = new Vector3(0, 0, 0),
-            positionDelta = new Vector3(0, 0, 0),
-            baseSpeed = new Vector3(0, 0, 0),
-            speedDelta = new Vector3(0, 0, 0),
-            easingFunction = (x) => x,
+            strength = 8,
+            gravity = 4,
+            size = 2,
+            color = 0xffffff,
+            animatedColor = true,
+            texture = DEFAULT_TEXTURE_URL,
         } = {},
     ) {
         if (!scene) throw new Error('Missing scene parameter')
 
-        this.#maxCount = maxCount
         this.#count = count
-        this.#baseAge = particleAge
-        this.#ageDelta = ageDelta
-        this.#emitterAge = emitterAge
-        this.#particlesPerSecond = particlesPerSecond
-        this.#particlesDeathTime = new Float32Array(maxCount)
-        this.#aliveParticles = new Float32Array(maxCount)
+        this.#duration = duration
         this.#basePosition = basePosition
-        this.#endPosition = endPosition
-        this.#positionDelta = positionDelta
-        this.#baseSpeed = baseSpeed
-        this.#speedDelta = speedDelta
-        this.#progressArray = new Float32Array(maxCount * 3)
-        this.#easingFunction = easingFunction
+        this.#strength = strength
+        this.#gravity = gravity
+        this.#baseSize = size
+        this.#baseColor = new Color(color)
+        this.#useAnimatedColor = animatedColor
 
-        this.#generateRandoms()
-        this.createGeometry()
-        this.#resetPool()
-        this.#geometry.setDrawRange(0, count)
-        this.createMaterial()
+        this.#createGeometry()
+        this.#createMaterial(texture)
 
         this.#mesh = new Points(this.#geometry, this.#material)
         this.#mesh.frustumCulled = false
 
         scene.add(this.#mesh)
+
+        this.explode()
     }
 
-    createGeometry() {
-        const positionsArray = new Float32Array(this.#maxCount * 3)
-        const bufferGeometry = new BufferGeometry()
-        bufferGeometry.setAttribute(
+    #createGeometry() {
+        const geometry = new BufferGeometry()
+        geometry.setAttribute(
             'position',
-            new Float32BufferAttribute(positionsArray, 3),
+            new Float32BufferAttribute(new Float32Array(this.#count * 3), 3),
+        )
+        geometry.setAttribute(
+            'size',
+            new Float32BufferAttribute(new Float32Array(this.#count), 1),
+        )
+        geometry.setAttribute(
+            'colour',
+            new Float32BufferAttribute(new Float32Array(this.#count * 3), 3),
+        )
+        geometry.setAttribute(
+            'opacity',
+            new Float32BufferAttribute(new Float32Array(this.#count), 1),
+        )
+        geometry.setAttribute(
+            'angle',
+            new Float32BufferAttribute(new Float32Array(this.#count), 1),
         )
 
-        this.#geometry = bufferGeometry
+        this.#geometry = geometry
+        this.#velocities = new Float32Array(this.#count * 3)
     }
 
-    createMaterial() {
-        this.#material = new PointsMaterial({ color: 0xff0000 })
+    #createMaterial(textureOrUrl) {
+        const diffuseTexture =
+            typeof textureOrUrl === 'string'
+                ? new TextureLoader().load(textureOrUrl)
+                : textureOrUrl
+
+        const vertexShader = `
+            uniform float pointMultiplier;
+            attribute float size;
+            attribute vec3 colour;
+            attribute float opacity;
+            attribute float angle;
+            varying vec3 vColour;
+            varying float o;
+            varying vec2 vAngle;
+
+            void main() {
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                gl_Position = projectionMatrix * mvPosition;
+                gl_PointSize = size * pointMultiplier / gl_Position.w;
+                vAngle = vec2(cos(angle), sin(angle));
+                vColour = colour;
+                o = opacity;
+            }
+        `
+
+        const fragmentShader = `
+            uniform sampler2D diffuseTexture;
+            uniform float uProgress;
+            uniform float uAnimated;
+            varying vec3 vColour;
+            varying vec2 vAngle;
+            varying float o;
+
+            void main() {
+                vec2 coords = (gl_PointCoord - 0.5) * mat2(vAngle.x, vAngle.y, -vAngle.y, vAngle.x) + 0.5;
+
+                // Dégradé temporel 3 stops : toutes les particules partagent la même
+                // couleur à un instant T → rouge vif, puis orange, puis jaune.
+                vec3 red = vec3(1.0, 0.1, 0.0);
+                vec3 orange = vec3(1.0, 0.45, 0.05);
+                vec3 yellow = vec3(1.0, 0.9, 0.2);
+                float segment = smoothstep(0.0, 0.5, uProgress);
+                vec3 animatedColor = mix(
+                    mix(red, orange, segment),
+                    yellow,
+                    smoothstep(0.05, 0.3, uProgress)
+                );
+
+                vec3 finalColor = mix(vColour, animatedColor, uAnimated);
+
+                gl_FragColor = vec4(finalColor, texture2D(diffuseTexture, coords).w * o);
+            }
+        `
+
+        this.#material = new ShaderMaterial({
+            uniforms: {
+                pointMultiplier: { value: POINT_MULTIPLIER },
+                diffuseTexture: { value: diffuseTexture },
+                uProgress: { value: 0 },
+                uAnimated: { value: this.#useAnimatedColor ? 1 : 0 },
+            },
+            transparent: true,
+            depthWrite: false,
+            blending: NormalBlending,
+            vertexShader,
+            fragmentShader,
+        })
     }
 
-    #createParticle(i, positionsArray) {
-        const lifespan =
-            this.#baseAge + (Math.random() - 0.5) * 2 * this.#ageDelta
-        this.#particlesDeathTime[i] = this.#elapsed + lifespan
+    explode() {
+        this.#elapsed = 0
+        this.#isExploding = true
+        this.#material.uniforms.uProgress.value = 0
 
-        this.#aliveParticles[i] = true
-
-        const i3 = i * 3
-
-        this.#progressArray[i3] = 0
-        this.#progressArray[i3 + 1] = 0
-        this.#progressArray[i3 + 2] = 0
-
-        positionsArray[i3] =
-            this.#basePosition.x +
-            (this.#randomsArray[i3] - 0.5) * this.#positionDelta.x
-        positionsArray[i3 + 1] =
-            this.#basePosition.y +
-            (this.#randomsArray[i3 + 1] - 0.5) * this.#positionDelta.y
-        positionsArray[i3 + 2] =
-            this.#basePosition.z +
-            (this.#randomsArray[i3 + 2] - 0.5) * this.#positionDelta.z
-    }
-
-    #updateParticle(i, positionsArray, delta) {
-        if (!this.#aliveParticles[i]) return
-        if (this.#elapsed >= this.#particlesDeathTime[i]) {
-            this.#killParticle(i)
-            return
-        }
-
-        const i3 = i * 3
-
-        this.#updateAxis(i3, positionsArray, delta, 'x', 0)
-        this.#updateAxis(i3, positionsArray, delta, 'y', 1)
-        this.#updateAxis(i3, positionsArray, delta, 'z', 2)
-    }
-
-    #updateAxis(i3, positionsArray, delta, axis, offset) {
-        const speed =
-            this.#baseSpeed[axis] +
-            this.#randomsArray[i3 + offset] * this.#speedDelta[axis]
-
-        let progress = this.#progressArray[i3 + offset] + speed * delta
-        if (progress < 0) progress = 0
-        else if (progress > 1) progress = 1
-        this.#progressArray[i3 + offset] = progress
-
-        const randomOffset =
-            (this.#randomsArray[i3 + offset] - 0.5) * this.#positionDelta[axis]
-        const start = this.#basePosition[axis] + randomOffset
-        const end = this.#endPosition[axis] + randomOffset
-
-        positionsArray[i3 + offset] =
-            start + (end - start) * this.#easingFunction(progress)
-    }
-
-    #resetPool() {
-        const positionsArray = this.#geometry.attributes.position.array
+        const positions = this.#geometry.attributes.position.array
+        const sizes = this.#geometry.attributes.size.array
+        const colours = this.#geometry.attributes.colour.array
+        const opacities = this.#geometry.attributes.opacity.array
+        const angles = this.#geometry.attributes.angle.array
 
         for (let i = 0; i < this.#count; i++) {
-            this.#aliveParticles[i] = false
-
-            const i3 = i * 3
-            positionsArray[i3] = DEAD_POSITION
-            positionsArray[i3 + 1] = DEAD_POSITION
-            positionsArray[i3 + 2] = DEAD_POSITION
-        }
-
-        this.#geometry.attributes.position.needsUpdate = true
-    }
-
-    #emit(positionsArray) {
-        if (this.#particlesPerSecond <= 0) return
-
-        const emissionTime = Math.min(this.#elapsed, this.#emitterAge)
-        const targetEmissions = Math.floor(
-            emissionTime * this.#particlesPerSecond,
-        )
-
-        while (this.#emittedCount < targetEmissions) {
-            const slot = this.#findDeadSlot()
-            if (slot === -1) break
-
-            this.#createParticle(slot, positionsArray)
-            this.#emittedCount++
-        }
-    }
-
-    #findDeadSlot() {
-        if (this.#count === 0) return -1
-
-        const start = (this.#lastEmittedIndex + 1) % this.#count
-        for (let offset = 0; offset < this.#count; offset++) {
-            const i = (start + offset) % this.#count
-            if (!this.#aliveParticles[i]) {
-                this.#lastEmittedIndex = i
-                return i
-            }
-        }
-
-        return -1
-    }
-
-    #generateRandoms() {
-        const randomsArray = new Float32Array(this.#maxCount * 3)
-
-        for (let i = 0; i < this.#maxCount; i++) {
             const i3 = i * 3
 
-            const randomX = Math.random()
-            const randomY = Math.random()
-            const randomZ = Math.random()
+            positions[i3] = this.#basePosition.x
+            positions[i3 + 1] = this.#basePosition.y
+            positions[i3 + 2] = this.#basePosition.z
 
-            randomsArray[i3] = randomX
-            randomsArray[i3 + 1] = randomY
-            randomsArray[i3 + 2] = randomZ
+            // Direction aléatoire uniformément distribuée sur une sphère unité
+            const u = Math.random() * 2 - 1
+            const theta = Math.random() * Math.PI * 2
+            const r = Math.sqrt(1 - u * u)
+            const dx = r * Math.cos(theta)
+            const dy = u
+            const dz = r * Math.sin(theta)
+
+            const speed = this.#strength * (0.5 + Math.random() * 0.5)
+            this.#velocities[i3] = dx * speed
+            this.#velocities[i3 + 1] = dy * speed
+            this.#velocities[i3 + 2] = dz * speed
+
+            sizes[i] = this.#baseSize * (0.7 + Math.random() * 0.6)
+            this.#writeColor(colours, i3)
+            opacities[i] = 1
+            angles[i] = Math.random() * Math.PI * 2
         }
 
-        this.#randomsArray = randomsArray
+        for (const attr of Object.values(this.#geometry.attributes)) {
+            attr.needsUpdate = true
+        }
     }
 
-    updateCount(newCount) {
-        this.#count = newCount
-        this.#geometry.setDrawRange(0, newCount)
-
-        this.reset()
+    #writeColor(colours, i3) {
+        // En mode animé, le shader calcule la couleur à partir de uProgress
+        // et ignore vColour, donc on met juste baseColor en fallback.
+        colours[i3] = this.#baseColor.r
+        colours[i3 + 1] = this.#baseColor.g
+        colours[i3 + 2] = this.#baseColor.b
     }
 
-    updateMaxAge(newDuration) {
-        this.#baseAge = newDuration
-
-        this.reset()
-    }
-
-    updateAgeDelta(newDelta) {
-        this.#ageDelta = newDelta
-
-        this.reset()
-    }
-
-    updateEmitterAge(newEmitterAge) {
-        this.#emitterAge = newEmitterAge
-
-        this.reset()
-    }
-
-    updateParticlesPerSecond(newRate) {
-        this.#particlesPerSecond = newRate
-
-        this.reset()
-    }
-
-    #killParticle(i) {
-        this.#aliveParticles[i] = false
-
-        const i3 = i * 3
-        const positionsArray = this.#geometry.attributes.position.array
-
-        positionsArray[i3] = DEAD_POSITION
-        positionsArray[i3 + 1] = DEAD_POSITION
-        positionsArray[i3 + 2] = DEAD_POSITION
-    }
-
-    reset() {
-        this.#elapsed = 0
-        this.#emittedCount = 0
-        this.#lastEmittedIndex = -1
-        this.#mesh.visible = true
-        this.#resetPool()
+    #rewriteAllColors() {
+        const colours = this.#geometry.attributes.colour.array
+        for (let i = 0; i < this.#count; i++) {
+            this.#writeColor(colours, i * 3)
+        }
+        this.#geometry.attributes.colour.needsUpdate = true
     }
 
     update(delta) {
-        this.#elapsed += delta
-        const positionsArray = this.#geometry.attributes.position.array
+        if (!this.#isExploding) return
 
-        this.#emit(positionsArray)
+        this.#elapsed += delta
+        const t = this.#elapsed / this.#duration
+
+        const positions = this.#geometry.attributes.position.array
+        const opacities = this.#geometry.attributes.opacity.array
+
+        if (t >= 1) {
+            this.#isExploding = false
+            this.#material.uniforms.uProgress.value = 1
+            for (let i = 0; i < this.#count; i++) opacities[i] = 0
+            this.#geometry.attributes.opacity.needsUpdate = true
+            return
+        }
+
+        this.#material.uniforms.uProgress.value = t
+
+        // Fade quadratique : plus doux en début, s'accélère en fin
+        const fade = 1 - t * t
 
         for (let i = 0; i < this.#count; i++) {
-            this.#updateParticle(i, positionsArray, delta)
+            const i3 = i * 3
+
+            this.#velocities[i3 + 1] -= this.#gravity * delta
+
+            positions[i3] += this.#velocities[i3] * delta
+            positions[i3 + 1] += this.#velocities[i3 + 1] * delta
+            positions[i3 + 2] += this.#velocities[i3 + 2] * delta
+
+            opacities[i] = fade
         }
 
         this.#geometry.attributes.position.needsUpdate = true
+        this.#geometry.attributes.opacity.needsUpdate = true
+    }
+
+    updateCount(newCount) {
+        if (newCount === this.#count) return
+        this.#count = newCount
+        this.#geometry.dispose()
+        this.#createGeometry()
+        this.#mesh.geometry = this.#geometry
+        this.explode()
+    }
+
+    updateDuration(newDuration) {
+        this.#duration = newDuration
+    }
+
+    updateStrength(newStrength) {
+        this.#strength = newStrength
+    }
+
+    updateGravity(newGravity) {
+        this.#gravity = newGravity
+    }
+
+    updateSize(newSize) {
+        this.#baseSize = newSize
+    }
+
+    updateColor(newColor) {
+        this.#baseColor.set(newColor)
+        // Choisir une couleur explicite désactive le mode animé
+        this.#useAnimatedColor = false
+        this.#material.uniforms.uAnimated.value = 0
+        this.#rewriteAllColors()
+    }
+
+    updateAnimatedColor(isAnimated) {
+        this.#useAnimatedColor = isAnimated
+        this.#material.uniforms.uAnimated.value = isAnimated ? 1 : 0
+        this.#rewriteAllColors()
     }
 }
